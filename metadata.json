@@ -1,0 +1,6 @@
+{
+  "name": "SaathCare",
+  "description": "Subscription-based elder-care and support platform for NRI families whose parents live independently in India.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

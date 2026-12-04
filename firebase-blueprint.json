@@ -1,0 +1,460 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Registered SaathCare account representing an NRI family member, vetted Care Partner, or platform Admin.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "country": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "timezone": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "partner", "admin"]
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "subscription": {
+          "type": "object",
+          "description": "Care subscription plan and add-on configuration."
+        },
+        "preferences": {
+          "type": "object",
+          "description": "Notification and theme preferences."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "lastLoginAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "fullName", "email", "role", "isActive", "createdAt", "lastLoginAt"]
+    },
+    "Parent": {
+      "title": "Parent",
+      "description": "Elder parent profile in India managed by an NRI family and optionally assigned to a local Care Partner.",
+      "type": "object",
+      "properties": {
+        "parentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "familyUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "familyName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "assignedPartnerUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "assignedPartnerName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "age": {
+          "type": "number"
+        },
+        "city": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "address": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 300
+        },
+        "preferredHospital": {
+          "type": "string",
+          "maxLength": 150
+        },
+        "chronicConditions": {
+          "type": "array"
+        },
+        "medicalNotes": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "medications": {
+          "type": "array"
+        },
+        "emergencyContact": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["parentId", "familyUid", "name", "age", "city", "address", "emergencyContact", "createdAt", "updatedAt"]
+    },
+    "VisitReport": {
+      "title": "VisitReport",
+      "description": "Structured monthly or check-in visit report submitted by a Care Partner with photos, vitals, and family rating.",
+      "type": "object",
+      "properties": {
+        "reportId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "parentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "parentName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "familyUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "partnerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "partnerName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "visitDate": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32
+        },
+        "checklist": {
+          "type": "object"
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "photoUrls": {
+          "type": "array"
+        },
+        "rating": {
+          "type": "number"
+        },
+        "familyFeedback": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["reportId", "parentId", "familyUid", "partnerUid", "visitDate", "checklist", "notes", "photoUrls", "rating", "createdAt", "updatedAt"]
+    },
+    "ServiceRequest": {
+      "title": "ServiceRequest",
+      "description": "Care service request for doctor escort, medicine delivery, routine errand, or emergency coordination.",
+      "type": "object",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "parentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "parentName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "familyUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "assignedPartnerUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "assignedPartnerName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "type": {
+          "type": "string",
+          "enum": ["doctor_escort", "medicine_delivery", "errand", "emergency"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "details": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 1500
+        },
+        "preferredDate": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "assigned", "in_progress", "completed"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["requestId", "parentId", "familyUid", "type", "title", "details", "status", "createdAt", "updatedAt"]
+    },
+    "Consultation": {
+      "title": "Consultation",
+      "description": "Free 20-minute care-plan consultation lead submitted from the landing page.",
+      "type": "object",
+      "properties": {
+        "consultationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "whatsapp": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 40
+        },
+        "country": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "parentCity": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["new", "scheduled", "converted", "archived"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["consultationId", "name", "email", "whatsapp", "country", "parentCity", "status", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "User-scoped notification alert for visit reports, service updates, and emergency escalations.",
+      "type": "object",
+      "properties": {
+        "notificationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipientUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "read": {
+          "type": "boolean"
+        },
+        "link": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["notificationId", "recipientUid", "title", "message", "read", "createdAt"]
+    },
+    "SharedFamilyLink": {
+      "title": "SharedFamilyLink",
+      "description": "Read-only shareable summary token allowing siblings abroad to view parent visit updates without full account privileges.",
+      "type": "object",
+      "properties": {
+        "shareId": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "familyUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "parentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "parentName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "city": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "preferredHospital": {
+          "type": "string",
+          "maxLength": 150
+        },
+        "recentReports": {
+          "type": "array"
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["shareId", "familyUid", "parentId", "parentName", "recentReports", "isActive", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Private user account profiles and role settings."
+    },
+    "/parents/{parentId}": {
+      "schema": { "$ref": "#/entities/Parent" },
+      "description": "Elder parent profiles linked to an NRI family and assigned Care Partner."
+    },
+    "/visitReports/{reportId}": {
+      "schema": { "$ref": "#/entities/VisitReport" },
+      "description": "Care Partner visit reports with vitals, photos, and family feedback."
+    },
+    "/serviceRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/ServiceRequest" },
+      "description": "Service and emergency requests tracked across pending, assigned, in_progress, and completed."
+    },
+    "/consultations/{consultationId}": {
+      "schema": { "$ref": "#/entities/Consultation" },
+      "description": "Public consultation booking leads managed by admins."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Recipient-scoped notifications."
+    },
+    "/sharedFamilyLinks/{shareId}": {
+      "schema": { "$ref": "#/entities/SharedFamilyLink" },
+      "description": "Sibling read-only visit summary links."
+    }
+  }
+}

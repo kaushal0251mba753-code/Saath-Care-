@@ -1,0 +1,550 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Global Primitives & Helpers
+    // ---------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidShareId(id) {
+      return id is string && id.size() >= 12 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'kaushal.0251mba753@dgu.ac.in';
+    }
+
+    function userDocExists(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid));
+    }
+
+    function getUserDoc(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data;
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerified() &&
+        userDocExists(request.auth.uid) &&
+        getUserDoc(request.auth.uid).role == 'admin' &&
+        getUserDoc(request.auth.uid).isActive == true
+      );
+    }
+
+    function isPartner() {
+      return isVerified() &&
+        userDocExists(request.auth.uid) &&
+        getUserDoc(request.auth.uid).role == 'partner' &&
+        getUserDoc(request.auth.uid).isActive == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // ---------------------------------------------------------
+    // Entity Validation Blueprints
+    // ---------------------------------------------------------
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'fullName', 'email', 'role', 'isActive', 'createdAt', 'lastLoginAt']) &&
+        data.keys().hasOnly([
+          'uid', 'fullName', 'email', 'photoURL', 'phone', 'country',
+          'timezone', 'role', 'isActive', 'subscription', 'preferences',
+          'createdAt', 'lastLoginAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 100 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500)) &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 32)) &&
+        (!('country' in data) || (data.country is string && data.country.size() <= 80)) &&
+        (!('timezone' in data) || (data.timezone is string && data.timezone.size() <= 80)) &&
+        data.role in ['user', 'partner', 'admin'] &&
+        data.isActive is bool &&
+        (!('subscription' in data) || (
+          data.subscription is map &&
+          data.subscription.keys().hasOnly(['plan', 'status', 'monthlyFeeInr', 'addons']) &&
+          data.subscription.plan in ['none', 'essential', 'couple', 'hospital_addon'] &&
+          data.subscription.status in ['inactive', 'active', 'paused'] &&
+          data.subscription.monthlyFeeInr is number &&
+          data.subscription.addons is list && data.subscription.addons.size() <= 10
+        )) &&
+        (!('preferences' in data) || (
+          data.preferences is map &&
+          data.preferences.keys().hasOnly(['emailNotifications', 'whatsappAlerts', 'theme']) &&
+          data.preferences.emailNotifications is bool &&
+          data.preferences.whatsappAlerts is bool &&
+          data.preferences.theme in ['light', 'dark']
+        )) &&
+        data.createdAt is timestamp &&
+        data.lastLoginAt is timestamp;
+    }
+
+    function isValidParent(data) {
+      return data.keys().hasAll([
+          'parentId', 'familyUid', 'name', 'age', 'city', 'address',
+          'emergencyContact', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'parentId', 'familyUid', 'familyName', 'assignedPartnerUid',
+          'assignedPartnerName', 'name', 'age', 'city', 'address',
+          'preferredHospital', 'chronicConditions', 'medicalNotes',
+          'medications', 'emergencyContact', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.parentId) &&
+        isValidId(data.familyUid) &&
+        (!('familyName' in data) || (data.familyName is string && data.familyName.size() <= 100)) &&
+        (!('assignedPartnerUid' in data) || (data.assignedPartnerUid is string && data.assignedPartnerUid.size() <= 128)) &&
+        (!('assignedPartnerName' in data) || (data.assignedPartnerName is string && data.assignedPartnerName.size() <= 100)) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.age is number && data.age >= 50 && data.age <= 120 &&
+        data.city is string && data.city.size() >= 1 && data.city.size() <= 60 &&
+        data.address is string && data.address.size() >= 3 && data.address.size() <= 300 &&
+        (!('preferredHospital' in data) || (data.preferredHospital is string && data.preferredHospital.size() <= 150)) &&
+        (!('chronicConditions' in data) || (
+          data.chronicConditions is list && data.chronicConditions.size() <= 15 &&
+          (data.chronicConditions.size() == 0 || (data.chronicConditions[0] is string && data.chronicConditions[0].size() <= 80))
+        )) &&
+        (!('medicalNotes' in data) || (data.medicalNotes is string && data.medicalNotes.size() <= 1000)) &&
+        (!('medications' in data) || (
+          data.medications is list && data.medications.size() <= 30 &&
+          (data.medications.size() == 0 || (
+            data.medications[0] is map &&
+            data.medications[0].keys().hasOnly(['name', 'dosage', 'frequency']) &&
+            data.medications[0].name is string && data.medications[0].name.size() <= 100 &&
+            data.medications[0].dosage is string && data.medications[0].dosage.size() <= 60 &&
+            data.medications[0].frequency is string && data.medications[0].frequency.size() <= 60
+          ))
+        )) &&
+        data.emergencyContact is string && data.emergencyContact.size() >= 3 && data.emergencyContact.size() <= 160 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVisitReport(data) {
+      return data.keys().hasAll([
+          'reportId', 'parentId', 'familyUid', 'partnerUid', 'visitDate',
+          'checklist', 'notes', 'photoUrls', 'rating', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'reportId', 'parentId', 'parentName', 'familyUid', 'partnerUid',
+          'partnerName', 'visitDate', 'checklist', 'notes', 'photoUrls',
+          'rating', 'familyFeedback', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.reportId) &&
+        isValidId(data.parentId) &&
+        (!('parentName' in data) || (data.parentName is string && data.parentName.size() <= 100)) &&
+        isValidId(data.familyUid) &&
+        isValidId(data.partnerUid) &&
+        (!('partnerName' in data) || (data.partnerName is string && data.partnerName.size() <= 100)) &&
+        data.visitDate is string && data.visitDate.size() >= 4 && data.visitDate.size() <= 32 &&
+        data.checklist is map &&
+        data.checklist.keys().hasAll(['vitalsRecorded', 'bpReading', 'sugarReading', 'mood', 'medicineCheck', 'homeSafety']) &&
+        data.checklist.keys().hasOnly(['vitalsRecorded', 'bpReading', 'sugarReading', 'mood', 'medicineCheck', 'homeSafety']) &&
+        data.checklist.vitalsRecorded is bool &&
+        data.checklist.bpReading is string && data.checklist.bpReading.size() <= 40 &&
+        data.checklist.sugarReading is string && data.checklist.sugarReading.size() <= 40 &&
+        data.checklist.mood is string && data.checklist.mood.size() <= 60 &&
+        data.checklist.medicineCheck is string && data.checklist.medicineCheck.size() <= 80 &&
+        data.checklist.homeSafety is string && data.checklist.homeSafety.size() <= 80 &&
+        data.notes is string && data.notes.size() >= 1 && data.notes.size() <= 2000 &&
+        data.photoUrls is list && data.photoUrls.size() <= 6 &&
+        (data.photoUrls.size() == 0 || (data.photoUrls[0] is string && data.photoUrls[0].size() <= 500)) &&
+        data.rating is number && data.rating >= 0 && data.rating <= 5 &&
+        (!('familyFeedback' in data) || (data.familyFeedback is string && data.familyFeedback.size() <= 1000)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidServiceRequest(data) {
+      return data.keys().hasAll([
+          'requestId', 'parentId', 'familyUid', 'type', 'title',
+          'details', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'requestId', 'parentId', 'parentName', 'familyUid',
+          'assignedPartnerUid', 'assignedPartnerName', 'type', 'title',
+          'details', 'preferredDate', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.requestId) &&
+        isValidId(data.parentId) &&
+        (!('parentName' in data) || (data.parentName is string && data.parentName.size() <= 100)) &&
+        isValidId(data.familyUid) &&
+        (!('assignedPartnerUid' in data) || (data.assignedPartnerUid is string && data.assignedPartnerUid.size() <= 128)) &&
+        (!('assignedPartnerName' in data) || (data.assignedPartnerName is string && data.assignedPartnerName.size() <= 100)) &&
+        data.type in ['doctor_escort', 'medicine_delivery', 'errand', 'emergency'] &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+        data.details is string && data.details.size() >= 2 && data.details.size() <= 1500 &&
+        (!('preferredDate' in data) || (data.preferredDate is string && data.preferredDate.size() <= 40)) &&
+        data.status in ['pending', 'assigned', 'in_progress', 'completed'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidConsultation(data) {
+      return data.keys().hasAll(['consultationId', 'name', 'email', 'whatsapp', 'country', 'parentCity', 'status', 'createdAt']) &&
+        data.keys().hasOnly(['consultationId', 'name', 'email', 'whatsapp', 'country', 'parentCity', 'notes', 'status', 'createdAt']) &&
+        isValidId(data.consultationId) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.whatsapp is string && data.whatsapp.size() >= 5 && data.whatsapp.size() <= 40 &&
+        data.country is string && data.country.size() >= 2 && data.country.size() <= 80 &&
+        data.parentCity is string && data.parentCity.size() >= 2 && data.parentCity.size() <= 80 &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000)) &&
+        data.status in ['new', 'scheduled', 'converted', 'archived'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['notificationId', 'recipientUid', 'title', 'message', 'read', 'createdAt']) &&
+        data.keys().hasOnly(['notificationId', 'recipientUid', 'title', 'message', 'read', 'link', 'createdAt']) &&
+        isValidId(data.notificationId) &&
+        isValidId(data.recipientUid) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 500 &&
+        data.read is bool &&
+        (!('link' in data) || (data.link is string && data.link.size() <= 200)) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSharedFamilyLink(data) {
+      return data.keys().hasAll(['shareId', 'familyUid', 'parentId', 'parentName', 'recentReports', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['shareId', 'familyUid', 'parentId', 'parentName', 'city', 'preferredHospital', 'recentReports', 'isActive', 'createdAt', 'updatedAt']) &&
+        isValidShareId(data.shareId) &&
+        isValidId(data.familyUid) &&
+        isValidId(data.parentId) &&
+        data.parentName is string && data.parentName.size() >= 1 && data.parentName.size() <= 100 &&
+        (!('city' in data) || (data.city is string && data.city.size() <= 60)) &&
+        (!('preferredHospital' in data) || (data.preferredHospital is string && data.preferredHospital.size() <= 150)) &&
+        data.recentReports is list && data.recentReports.size() <= 10 &&
+        (data.recentReports.size() == 0 || (
+          data.recentReports[0] is map &&
+          data.recentReports[0].keys().hasOnly(['visitDate', 'partnerName', 'mood', 'medicineCheck', 'homeSafety', 'notes', 'photoUrls'])
+        )) &&
+        data.isActive is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // ---------------------------------------------------------
+    // Collection Rules
+    // ---------------------------------------------------------
+
+    match /users/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(uid) &&
+        isOwner(uid) &&
+        isValidUser(incoming()) &&
+        incoming().uid == uid &&
+        incoming().isActive == true &&
+        incoming().createdAt == request.time &&
+        incoming().lastLoginAt == request.time &&
+        (
+          incoming().role == 'user' ||
+          (incoming().role == 'admin' && isBootstrappedAdmin())
+        );
+
+      allow update: if isValidId(uid) &&
+        isSignedIn() &&
+        isValidUser(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().lastLoginAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isOwner(uid) &&
+            incoming().role == existing().role &&
+            incoming().isActive == existing().isActive &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'email', 'photoURL', 'phone', 'country',
+              'timezone', 'subscription', 'preferences', 'lastLoginAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(uid) && (isOwner(uid) || isAdmin());
+    }
+
+    match /parents/{parentId} {
+      allow get: if isValidId(parentId) && isSignedIn() && (
+        existing().familyUid == request.auth.uid ||
+        existing().assignedPartnerUid == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.familyUid == request.auth.uid ||
+        resource.data.assignedPartnerUid == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow create: if isValidId(parentId) &&
+        isVerified() &&
+        isValidParent(incoming()) &&
+        incoming().parentId == parentId &&
+        incoming().familyUid == request.auth.uid &&
+        (!('assignedPartnerUid' in incoming()) || incoming().assignedPartnerUid == '') &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(parentId) &&
+        isVerified() &&
+        isValidParent(incoming()) &&
+        incoming().parentId == existing().parentId &&
+        incoming().familyUid == existing().familyUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().familyUid == request.auth.uid &&
+            (!('assignedPartnerUid' in existing()) ? (!('assignedPartnerUid' in incoming()) || incoming().assignedPartnerUid == '') : incoming().assignedPartnerUid == existing().assignedPartnerUid) &&
+            (!('assignedPartnerName' in existing()) ? (!('assignedPartnerName' in incoming()) || incoming().assignedPartnerName == '') : incoming().assignedPartnerName == existing().assignedPartnerName) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'familyName', 'name', 'age', 'city', 'address', 'preferredHospital',
+              'chronicConditions', 'medicalNotes', 'medications', 'emergencyContact', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(parentId) && isVerified() && (
+        existing().familyUid == request.auth.uid || isAdmin()
+      );
+    }
+
+    match /visitReports/{reportId} {
+      allow get: if isValidId(reportId) && isSignedIn() && (
+        existing().familyUid == request.auth.uid ||
+        existing().partnerUid == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.familyUid == request.auth.uid ||
+        resource.data.partnerUid == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow create: if isValidId(reportId) &&
+        isVerified() &&
+        isValidVisitReport(incoming()) &&
+        incoming().reportId == reportId &&
+        incoming().rating == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/parents/$(incoming().parentId)) &&
+        get(/databases/$(database)/documents/parents/$(incoming().parentId)).data.familyUid == incoming().familyUid &&
+        (
+          isAdmin() ||
+          (
+            isPartner() &&
+            incoming().partnerUid == request.auth.uid &&
+            get(/databases/$(database)/documents/parents/$(incoming().parentId)).data.assignedPartnerUid == request.auth.uid
+          )
+        );
+
+      allow update: if isValidId(reportId) &&
+        isVerified() &&
+        isValidVisitReport(incoming()) &&
+        incoming().reportId == existing().reportId &&
+        incoming().parentId == existing().parentId &&
+        incoming().familyUid == existing().familyUid &&
+        incoming().partnerUid == existing().partnerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().familyUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'familyFeedback', 'updatedAt'])
+          ) ||
+          (
+            isPartner() &&
+            existing().partnerUid == request.auth.uid &&
+            incoming().rating == existing().rating &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['checklist', 'notes', 'photoUrls', 'visitDate', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(reportId) && isAdmin();
+    }
+
+    match /serviceRequests/{requestId} {
+      allow get: if isValidId(requestId) && isSignedIn() && (
+        existing().familyUid == request.auth.uid ||
+        existing().assignedPartnerUid == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.familyUid == request.auth.uid ||
+        resource.data.assignedPartnerUid == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow create: if isValidId(requestId) &&
+        isVerified() &&
+        isValidServiceRequest(incoming()) &&
+        incoming().requestId == requestId &&
+        incoming().familyUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/parents/$(incoming().parentId)) &&
+        get(/databases/$(database)/documents/parents/$(incoming().parentId)).data.familyUid == request.auth.uid &&
+        (
+          (incoming().status == 'pending' && (!('assignedPartnerUid' in incoming()) || incoming().assignedPartnerUid == '')) ||
+          (incoming().status == 'assigned' && incoming().assignedPartnerUid != '' && get(/databases/$(database)/documents/parents/$(incoming().parentId)).data.assignedPartnerUid == incoming().assignedPartnerUid)
+        );
+
+      allow update: if isValidId(requestId) &&
+        isVerified() &&
+        isValidServiceRequest(incoming()) &&
+        incoming().requestId == existing().requestId &&
+        incoming().parentId == existing().parentId &&
+        incoming().familyUid == existing().familyUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().status != 'completed' &&
+            isPartner() &&
+            existing().assignedPartnerUid == request.auth.uid &&
+            incoming().status in ['assigned', 'in_progress', 'completed'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(requestId) && isVerified() && (
+        (existing().familyUid == request.auth.uid && existing().status == 'pending') ||
+        isAdmin()
+      );
+    }
+
+    match /consultations/{consultationId} {
+      allow get: if isValidId(consultationId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(consultationId) &&
+        isValidConsultation(incoming()) &&
+        incoming().consultationId == consultationId &&
+        incoming().status == 'new' &&
+        incoming().createdAt == request.time;
+
+      allow update: if isValidId(consultationId) &&
+        isAdmin() &&
+        isValidConsultation(incoming()) &&
+        incoming().consultationId == existing().consultationId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes']);
+
+      allow delete: if isValidId(consultationId) && isAdmin();
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isSignedIn() && (
+        existing().recipientUid == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.recipientUid == request.auth.uid || isAdmin()
+      );
+
+      allow create: if isValidId(notificationId) &&
+        isVerified() &&
+        isValidNotification(incoming()) &&
+        incoming().notificationId == notificationId &&
+        incoming().createdAt == request.time &&
+        (
+          isAdmin() ||
+          isPartner() ||
+          incoming().recipientUid == request.auth.uid ||
+          (userDocExists(incoming().recipientUid) && getUserDoc(incoming().recipientUid).role in ['partner', 'admin'])
+        );
+
+      allow update: if isValidId(notificationId) &&
+        isSignedIn() &&
+        isValidNotification(incoming()) &&
+        incoming().notificationId == existing().notificationId &&
+        incoming().recipientUid == existing().recipientUid &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          isAdmin() ||
+          (
+            existing().recipientUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['read'])
+          )
+        );
+
+      allow delete: if isValidId(notificationId) && isSignedIn() && (
+        existing().recipientUid == request.auth.uid || isAdmin()
+      );
+    }
+
+    match /sharedFamilyLinks/{shareId} {
+      allow get: if isValidShareId(shareId) && (
+        existing().isActive == true ||
+        (isSignedIn() && (existing().familyUid == request.auth.uid || isAdmin()))
+      );
+      allow list: if isSignedIn() && (
+        resource.data.familyUid == request.auth.uid || isAdmin()
+      );
+
+      allow create: if isValidShareId(shareId) &&
+        isVerified() &&
+        isValidSharedFamilyLink(incoming()) &&
+        incoming().shareId == shareId &&
+        incoming().familyUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/parents/$(incoming().parentId)) &&
+        get(/databases/$(database)/documents/parents/$(incoming().parentId)).data.familyUid == request.auth.uid;
+
+      allow update: if isValidShareId(shareId) &&
+        isVerified() &&
+        isValidSharedFamilyLink(incoming()) &&
+        incoming().shareId == existing().shareId &&
+        incoming().familyUid == existing().familyUid &&
+        incoming().parentId == existing().parentId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().familyUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'parentName', 'city', 'preferredHospital', 'recentReports', 'isActive', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidShareId(shareId) && isVerified() && (
+        existing().familyUid == request.auth.uid || isAdmin()
+      );
+    }
+  }
+}
